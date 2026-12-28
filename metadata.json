@@ -1,0 +1,6 @@
+{
+  "name": "Ópera Carreiras",
+  "description": "Plataforma de criação de currículos profissionais da Ópera Formação, com pré-visualização A4 em tempo real, ajuste automático de página, geração de PDF e painel administrativo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

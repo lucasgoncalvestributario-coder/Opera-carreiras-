@@ -1,0 +1,248 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'lucasgoncalvestributario@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(mapData, key, maxLen) {
+      return !(key in mapData) || (mapData[key] is string && mapData[key].size() <= maxLen);
+    }
+
+    function isValidPersonal(p) {
+      return p is map &&
+        p.keys().hasAll(['fullName', 'cityState', 'phone', 'email', 'objective', 'summary']) &&
+        p.keys().hasOnly(['fullName', 'birthDate', 'cityState', 'phone', 'email', 'address', 'linkedin', 'objective', 'summary']) &&
+        isValidString(p.fullName, 0, 160) &&
+        isValidOptionalString(p, 'birthDate', 30) &&
+        isValidString(p.cityState, 0, 120) &&
+        isValidString(p.phone, 0, 40) &&
+        isValidString(p.email, 0, 160) &&
+        isValidOptionalString(p, 'address', 220) &&
+        isValidOptionalString(p, 'linkedin', 220) &&
+        isValidString(p.objective, 0, 400) &&
+        isValidString(p.summary, 0, 1500);
+    }
+
+    function isValidLicensing(l) {
+      return l is map &&
+        l.keys().hasAll(['hasCnh', 'cnhCategory', 'travelAvailable', 'relocationAvailable', 'scheduleAvailability']) &&
+        l.keys().hasOnly(['hasCnh', 'cnhCategory', 'cnhExpiry', 'travelAvailable', 'relocationAvailable', 'scheduleAvailability', 'hasOwnVehicle']) &&
+        l.hasCnh is bool &&
+        isValidString(l.cnhCategory, 0, 20) &&
+        isValidOptionalString(l, 'cnhExpiry', 30) &&
+        l.travelAvailable is bool &&
+        l.relocationAvailable is bool &&
+        isValidString(l.scheduleAvailability, 0, 120) &&
+        (!('hasOwnVehicle' in l) || l.hasOwnVehicle is bool);
+    }
+
+    function isValidStringList(arr, maxItems) {
+      return arr is list &&
+        arr.size() <= maxItems &&
+        (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isValidMapList(arr, maxItems) {
+      return arr is list &&
+        arr.size() <= maxItems &&
+        (arr.size() == 0 || arr[0] is map);
+    }
+
+    function isValidStudentProfile(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'phone', 'email', 'cityState', 'resumeCount', 'pdfGeneratedCount', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'fullName', 'phone', 'email', 'cityState', 'resumeCount', 'pdfGeneratedCount', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isValidString(data.fullName, 0, 160) &&
+        isValidString(data.phone, 0, 40) &&
+        isValidString(data.email, 0, 160) &&
+        isValidString(data.cityState, 0, 120) &&
+        data.resumeCount is number && data.resumeCount >= 0 && data.resumeCount <= 500 &&
+        data.pdfGeneratedCount is number && data.pdfGeneratedCount >= 0 && data.pdfGeneratedCount <= 10000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidResume(data) {
+      return data.keys().hasAll([
+          'ownerId', 'ownerEmail', 'title', 'template', 'accentColor', 'showPhoto',
+          'headingScale', 'sectionOrder', 'personal', 'experiences', 'educations',
+          'courses', 'licensing', 'technicalSkills', 'softSkills', 'hasPhoto',
+          'pdfGeneratedCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'ownerEmail', 'title', 'template', 'accentColor', 'showPhoto',
+          'headingScale', 'sectionOrder', 'personal', 'experiences', 'educations',
+          'courses', 'licensing', 'technicalSkills', 'softSkills', 'hasPhoto',
+          'pdfGeneratedCount', 'lastPdfGeneratedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        isValidString(data.ownerEmail, 0, 160) &&
+        isValidString(data.title, 1, 160) &&
+        data.template in ['executivo', 'moderno', 'industrial', 'ats'] &&
+        isValidString(data.accentColor, 4, 20) &&
+        data.accentColor.matches('^#[0-9a-fA-F]{6}$') &&
+        data.showPhoto is bool &&
+        data.headingScale is number && data.headingScale >= 0.85 && data.headingScale <= 1.2 &&
+        isValidStringList(data.sectionOrder, 8) &&
+        isValidPersonal(data.personal) &&
+        isValidMapList(data.experiences, 12) &&
+        isValidMapList(data.educations, 10) &&
+        isValidMapList(data.courses, 20) &&
+        isValidLicensing(data.licensing) &&
+        isValidStringList(data.technicalSkills, 25) &&
+        isValidStringList(data.softSkills, 20) &&
+        data.hasPhoto is bool &&
+        data.pdfGeneratedCount is number && data.pdfGeneratedCount >= 0 && data.pdfGeneratedCount <= 10000 &&
+        (!('lastPdfGeneratedAt' in data) || data.lastPdfGeneratedAt == null || data.lastPdfGeneratedAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidResumePhoto(data) {
+      return data.keys().hasAll(['ownerId', 'dataUrl', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'dataUrl', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        isValidString(data.dataUrl, 0, 200000) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBranding(data) {
+      return data.keys().hasAll(['logoDataUrl', 'schoolName', 'updatedAt']) &&
+        data.keys().hasOnly(['logoDataUrl', 'schoolName', 'updatedAt']) &&
+        isValidString(data.logoDataUrl, 0, 200000) &&
+        isValidString(data.schoolName, 1, 100) &&
+        data.updatedAt is timestamp;
+    }
+
+    // Admin registry (never client-writable)
+    match /admins/{uid} {
+      allow get: if isVerified() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // Student profiles (PII isolated to owner & admin)
+    match /studentProfiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || existing().uid == request.auth.uid);
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        isValidStudentProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        userId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isValidStudentProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (userId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'email', 'cityState', 'resumeCount', 'pdfGeneratedCount', 'updatedAt'])) ||
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'email', 'cityState', 'resumeCount', 'pdfGeneratedCount', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(userId) && (userId == request.auth.uid || isAdmin());
+    }
+
+    // Resumes (private per student, admin oversight)
+    match /resumes/{resumeId} {
+      allow get: if isSignedIn() && isValidId(resumeId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow create: if isVerified() &&
+        isValidId(resumeId) &&
+        isValidResume(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(resumeId) &&
+        isValidResume(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'ownerEmail', 'title', 'template', 'accentColor', 'showPhoto',
+              'headingScale', 'sectionOrder', 'personal', 'experiences', 'educations',
+              'courses', 'licensing', 'technicalSkills', 'softSkills', 'hasPhoto',
+              'pdfGeneratedCount', 'lastPdfGeneratedAt', 'updatedAt'
+            ])) ||
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'ownerEmail', 'title', 'template', 'accentColor', 'showPhoto',
+              'headingScale', 'sectionOrder', 'personal', 'experiences', 'educations',
+              'courses', 'licensing', 'technicalSkills', 'softSkills', 'hasPhoto',
+              'pdfGeneratedCount', 'lastPdfGeneratedAt', 'updatedAt'
+            ]))
+        );
+      allow delete: if isVerified() && isValidId(resumeId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Resume photos (separate doc so resume list queries remain lightweight)
+    match /resumePhotos/{resumeId} {
+      allow get: if isSignedIn() && isValidId(resumeId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if false;
+      allow create: if isVerified() &&
+        isValidId(resumeId) &&
+        isValidResumePhoto(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(resumeId) &&
+        isValidResumePhoto(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().updatedAt == request.time &&
+        (existing().ownerId == request.auth.uid || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['dataUrl', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(resumeId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // Public school branding config (logo & name only, admin write)
+    match /appConfig/{docId} {
+      allow get: if isValidId(docId) && docId == 'branding';
+      allow list: if false;
+      allow create: if isAdmin() && isValidId(docId) && docId == 'branding' && isValidBranding(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(docId) && docId == 'branding' && isValidBranding(incoming()) && incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['logoDataUrl', 'schoolName', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(docId) && docId == 'branding';
+    }
+  }
+}
